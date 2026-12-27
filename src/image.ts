@@ -37,17 +37,26 @@ export function useImage({ src }: UseImageOptions): string | null {
   const [imgUrl, setImgUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    setImgUrl(null);
     if (!src) return;
 
+    const controller = new AbortController();
     let activeUrl: string | null = null;
 
     const fetchImage = async () => {
       try {
-        const response = await axios.get(src, { responseType: "blob" });
+        const response = await axios.get(src, {
+          responseType: "blob",
+          signal: controller.signal,
+        });
+        // A request can still settle after cleanup (for example, a custom adapter).
+        if (controller.signal.aborted) return;
+
         const url = URL.createObjectURL(response.data);
         activeUrl = url;
         setImgUrl(url);
       } catch (error) {
+        if (controller.signal.aborted) return;
         console.error("[useImage] Failed to load image:", error);
         setImgUrl(null);
       }
@@ -56,6 +65,7 @@ export function useImage({ src }: UseImageOptions): string | null {
     fetchImage();
 
     return () => {
+      controller.abort();
       if (activeUrl) {
         URL.revokeObjectURL(activeUrl);
       }
